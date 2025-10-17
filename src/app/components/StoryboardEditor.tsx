@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { useSession, signOut } from 'next-auth/react';
 import { Storyboard, CharacterProfile, Scene } from '@/lib/types';
 import { SORA_PRESETS } from '@/lib/presets';
 import CharacterEditor from './CharacterEditor';
@@ -34,6 +35,10 @@ const DEFAULT_STORYBOARD: Storyboard = {
 };
 
 export default function StoryboardEditor() {
+  // NextAuth session
+  const { data: session, status } = useSession();
+  const user = session?.user;
+
   // Toast notifications
   const { showToast } = useToast();
 
@@ -59,7 +64,6 @@ export default function StoryboardEditor() {
   const [generationQueue, setGenerationQueue] = useState<string[]>([]);
   const [selectedScenes, setSelectedScenes] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
-  const [user, setUser] = useState<any>(null); // TODO: Replace with actual auth
   const [showLoadModal, setShowLoadModal] = useState(false);
   const [showSceneTemplateSelector, setShowSceneTemplateSelector] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -116,10 +120,9 @@ export default function StoryboardEditor() {
   /**
    * Handle user sign out
    */
-  const handleSignOut = useCallback(() => {
-    setUser(null);
+  const handleSignOut = useCallback(async () => {
+    await signOut({ redirect: false });
     showToast('Signed out successfully', 'success');
-    // TODO: Clear session/auth state with actual auth provider
   }, [showToast]);
 
   /**
@@ -703,9 +706,9 @@ export default function StoryboardEditor() {
         isOpen={showAuthModal}
         onClose={() => setShowAuthModal(false)}
         onSuccess={(user) => {
-          setUser(user);
+          // Session will update automatically via NextAuth
           setShowAuthModal(false);
-          showToast(`Welcome, ${user.name}!`, 'success');
+          showToast(`Welcome, ${user.name || 'back'}!`, 'success');
         }}
       />
     </div>

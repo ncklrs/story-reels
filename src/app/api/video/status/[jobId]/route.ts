@@ -6,6 +6,8 @@ import { uploadVideo } from '@/lib/storage';
 import { validateRequest, jobIdParamsSchema } from '@/lib/validation';
 import { getVideoJob, updateVideoJob } from '@/lib/repositories/videoJobs';
 import { getSession } from '@/lib/apiKeySession';
+import { getUserIdFromSession } from '@/lib/auth';
+import { getStoryboard, isStoryboardOwner } from '@/lib/repositories/storyboards';
 
 export async function GET(
   request: NextRequest,
@@ -33,6 +35,58 @@ export async function GET(
         { error: 'Job not found' },
         { status: 404 }
       );
+    }
+
+    // AUTHORIZATION CHECK: Verify user has permission to access this job
+    // Get authenticated user ID
+    const userId = await getUserIdFromSession();
+
+    // Check authorization using multiple strategies:
+    // 1. If job has a userId, verify it matches the requesting user
+    // 2. If no userId on job (legacy/guest), check storyboard ownership
+    // 3. If user is not authenticated, deny access to jobs with userId
+
+    if (dbJob.userId) {
+      // Job belongs to a specific user - verify identity
+      if (!userId) {
+        return NextResponse.json(
+          { error: 'Authentication required' },
+          { status: 401 }
+        );
+      }
+
+      if (dbJob.userId !== userId) {
+        return NextResponse.json(
+          { error: 'Forbidden' },
+          { status: 403 }
+        );
+      }
+    } else {
+      // Legacy job without userId - check storyboard ownership
+      if (userId) {
+        // User is authenticated - verify they own the storyboard
+        const storyboard = await getStoryboard(dbJob.storyboardId);
+
+        if (!storyboard) {
+          return NextResponse.json(
+            { error: 'Storyboard not found' },
+            { status: 404 }
+          );
+        }
+
+        // If storyboard has a userId, verify ownership
+        if (storyboard.userId) {
+          const isOwner = await isStoryboardOwner(storyboard.id, userId);
+          if (!isOwner) {
+            return NextResponse.json(
+              { error: 'Forbidden' },
+              { status: 403 }
+            );
+          }
+        }
+        // If storyboard has no userId, it's a guest storyboard - allow access
+      }
+      // If user is not authenticated and job has no userId, allow access (guest mode)
     }
 
     // If job is already completed in database, return database data

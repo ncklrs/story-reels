@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@/auth';
 import { env } from './env';
 
 /**
@@ -46,4 +47,23 @@ export async function requireAdmin(request: NextRequest): Promise<NextResponse |
   }
 
   return null; // null means authenticated, continue
+}
+
+/**
+ * Get the authenticated user's ID from NextAuth session
+ * Returns null if user is not authenticated
+ */
+export async function getUserIdFromSession(): Promise<string | null> {
+  try {
+    const session = await auth();
+
+    if (!session || !session.user || !session.user.id) {
+      return null;
+    }
+
+    return session.user.id;
+  } catch (error) {
+    console.error('Error getting user from session:', error);
+    return null;
+  }
 }

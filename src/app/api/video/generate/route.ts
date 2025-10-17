@@ -9,6 +9,7 @@ import { getApiKeyFromSession } from '@/app/api/auth/session/route';
 import { applyRateLimit, videoGenerationLimiter, createRateLimitHeaders, getRateLimitIdentifier, checkRateLimit } from '@/lib/ratelimit';
 import { createVideoJob, updateVideoJob } from '@/lib/repositories/videoJobs';
 import { createSession } from '@/lib/apiKeySession';
+import { getUserIdFromSession } from '@/lib/auth';
 
 /**
  * POST /api/video/generate
@@ -53,12 +54,16 @@ export async function POST(request: NextRequest) {
       ? calculateSoraCost(model as 'sora-2' | 'sora-2-pro', scene.duration)
       : calculateVeoCost(scene.duration);
 
+    // Get authenticated user ID (optional - supports guest users)
+    const userId = await getUserIdFromSession();
+
     // Create job ID
     const jobId = uuidv4();
 
     // Create job in database
     await createVideoJob({
       id: jobId,
+      userId: userId || undefined,
       storyboardId,
       sceneId: scene.id,
       provider,

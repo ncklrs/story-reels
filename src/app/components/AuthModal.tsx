@@ -2,6 +2,8 @@
 
 import { useState, useEffect, FormEvent } from 'react';
 import { useToast } from './ToastContext';
+import { signInWithCredentials, registerUser } from '@/lib/authHelpers';
+import { useSession } from 'next-auth/react';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -95,32 +97,29 @@ export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps
     setIsLoading(true);
 
     try {
-      // TODO: Replace with actual authentication API call
-      // For now, simulate API call with mock data
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
       if (mode === 'signin') {
-        // Mock sign in success
-        const mockUser = {
-          id: 'user-123',
-          email,
-          name: email.split('@')[0],
-        };
+        // Sign in with NextAuth
+        const result = await signInWithCredentials({ email, password });
 
-        showToast('Successfully signed in!', 'success');
-        onSuccess?.(mockUser);
-        onClose();
+        if (result?.ok) {
+          showToast('Successfully signed in!', 'success');
+          onSuccess?.({ id: '', email, name: email.split('@')[0] });
+          onClose();
+        } else {
+          throw new Error('Invalid email or password');
+        }
       } else {
-        // Mock sign up success
-        const mockUser = {
-          id: 'user-123',
-          email,
-          name,
-        };
+        // Register new user
+        const data = await registerUser({ name, email, password });
 
-        showToast('Account created successfully!', 'success');
-        onSuccess?.(mockUser);
-        onClose();
+        // After successful registration, automatically sign in
+        const signInResult = await signInWithCredentials({ email, password });
+
+        if (signInResult?.ok) {
+          showToast('Account created successfully!', 'success');
+          onSuccess?.(data.user);
+          onClose();
+        }
       }
     } catch (error: any) {
       showToast(error.message || 'Authentication failed. Please try again.', 'error');
@@ -340,13 +339,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps
               </button>
             </p>
           )}
-
-          {/* Development note */}
-          <div className="mt-6 p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md">
-            <p className="text-xs text-yellow-800 dark:text-yellow-200">
-              <strong>Development Mode:</strong> This is a mock authentication UI. Connect to your auth provider (NextAuth, Clerk, Supabase, etc.) to enable real authentication.
-            </p>
-          </div>
         </div>
       </div>
     </div>

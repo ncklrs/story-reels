@@ -57,6 +57,7 @@ export type VideoJobStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export interface VideoJob {
   id: string;
+  userId?: string; // User who created the job (optional for guest users)
   storyboardId: string;
   sceneId: string;
   provider: VideoProvider;

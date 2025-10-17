@@ -39,6 +39,7 @@ function handlePrismaError(error: any, context: string): Error {
 
 export interface CreateVideoJobData {
   id?: string;
+  userId?: string;
   storyboardId: string;
   sceneId: string;
   provider: VideoProvider;
@@ -66,6 +67,7 @@ export async function createVideoJob(data: CreateVideoJobData): Promise<VideoJob
     const job = await prisma.videoJob.create({
       data: {
         id: data.id,
+        userId: data.userId,
         storyboardId: data.storyboardId,
         sceneId: data.sceneId,
         provider: data.provider,
@@ -77,7 +79,7 @@ export async function createVideoJob(data: CreateVideoJobData): Promise<VideoJob
       },
     });
 
-    logger.info('Video job created', { jobId: job.id, provider: job.provider });
+    logger.info('Video job created', { jobId: job.id, provider: job.provider, userId: job.userId });
     return mapDatabaseJobToVideoJob(job);
   } catch (error: any) {
     throw handlePrismaError(error, 'createVideoJob');
@@ -228,6 +230,7 @@ export async function getProcessingJobsCount(): Promise<number> {
 function mapDatabaseJobToVideoJob(dbJob: any): VideoJob {
   return {
     id: dbJob.id,
+    userId: dbJob.userId || undefined,
     storyboardId: dbJob.storyboardId,
     sceneId: dbJob.sceneId,
     provider: dbJob.provider as VideoProvider,
