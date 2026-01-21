@@ -13,13 +13,15 @@ export interface VideoGenerationJobData {
   jobId: string;
   storyboardId: string;
   sceneId: string;
-  provider: 'sora' | 'veo';
+  provider: 'sora' | 'veo' | 'ltx';
   prompt: string;
-  sessionToken: string; // Session token instead of API key for security
-  providerJobId?: string; // Provider's job ID (Sora/Veo job ID)
+  sessionToken?: string; // Session token instead of API key for security
+  apiKey: string; // Provider API key
+  providerJobId?: string; // Provider's job ID (Sora/Veo/LTX job ID)
   model: string;
   size?: string;
   resolution?: string;
+  aspectRatio?: string; // For LTX: '16:9' | '9:16' | '1:1'
   duration: number;
 }
 

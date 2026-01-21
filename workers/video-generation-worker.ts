@@ -2,10 +2,11 @@ import { Job } from 'bullmq';
 import { createVideoGenerationWorker, VideoGenerationJobData } from '../lib/queue';
 import { generateSoraVideo, getSoraVideoStatus, SoraVideoResponse } from '../lib/integrations/sora';
 import { generateVeoVideo, getVeoVideoStatus, VeoVideoResponse } from '../lib/integrations/veo';
+import { generateLtxVideo, getLtxVideoStatus } from '../lib/integrations/fal';
 import { downloadVideo, uploadVideo } from '../lib/storage';
 import { updateVideoJob } from '../lib/repositories/videoJobs';
 import { createLogger } from '../lib/logger';
-import { SoraGenerateRequest, VeoGenerateRequest } from '../lib/types';
+import { SoraGenerateRequest, VeoGenerateRequest, LtxGenerateRequest, LtxVideoResponse, VideoProvider } from '../lib/types';
 
 /**
  * Video Generation Worker
@@ -153,6 +154,18 @@ async function initiateVideoGeneration(
       request
     );
     return result.jobId;
+  } else if (data.provider === 'ltx') {
+    const request: LtxGenerateRequest = {
+      prompt: data.prompt,
+      model: (data.model || 'ltx-video-13b') as 'ltx-video-13b' | 'ltx-video-2b',
+      duration: data.duration,
+      aspectRatio: (data.aspectRatio || '16:9') as '16:9' | '9:16' | '1:1',
+      resolution: (data.resolution || '720p') as '720p' | '1080p',
+    };
+
+    logger.info('Initiating LTX video generation', { model: request.model });
+    const result = await generateLtxVideo(data.apiKey, request);
+    return result.jobId;
   } else {
     throw new Error(`Unknown provider: ${data.provider}`);
   }
@@ -164,10 +177,10 @@ async function initiateVideoGeneration(
 async function pollForCompletion(
   job: Job<VideoGenerationJobData>,
   providerJobId: string,
-  provider: 'sora' | 'veo',
+  provider: VideoProvider,
   apiKey: string,
   logger: any
-): Promise<SoraVideoResponse | VeoVideoResponse> {
+): Promise<SoraVideoResponse | VeoVideoResponse | LtxVideoResponse> {
   let attempts = 0;
 
   while (attempts < MAX_POLLING_ATTEMPTS) {
@@ -229,18 +242,41 @@ async function pollForCompletion(
  * Check video status with the appropriate provider
  */
 async function checkProviderStatus(
-  provider: 'sora' | 'veo',
+  provider: VideoProvider,
   providerJobId: string,
   apiKey: string
-): Promise<SoraVideoResponse | VeoVideoResponse> {
+): Promise<SoraVideoResponse | VeoVideoResponse | LtxVideoResponse> {
   if (provider === 'sora') {
     return await getSoraVideoStatus(apiKey, providerJobId);
   } else if (provider === 'veo') {
     const projectId = process.env.GOOGLE_CLOUD_PROJECT_ID || '';
     return await getVeoVideoStatus({ projectId, apiKey }, providerJobId);
+  } else if (provider === 'ltx') {
+    const ltxStatus = await getLtxVideoStatus(apiKey, providerJobId);
+    // Map LTX status to common format
+    return {
+      id: ltxStatus.id,
+      status: mapLtxStatusToCommon(ltxStatus.status),
+      videoUrl: ltxStatus.videoUrl,
+      thumbnailUrl: ltxStatus.thumbnailUrl,
+      error: ltxStatus.error?.message,
+    };
   } else {
     throw new Error(`Unknown provider: ${provider}`);
   }
+}
+
+/**
+ * Map LTX status to common status format used by worker
+ */
+function mapLtxStatusToCommon(ltxStatus: LtxVideoResponse['status']): 'queued' | 'processing' | 'completed' | 'failed' {
+  const statusMap: Record<LtxVideoResponse['status'], 'queued' | 'processing' | 'completed' | 'failed'> = {
+    'IN_QUEUE': 'queued',
+    'IN_PROGRESS': 'processing',
+    'COMPLETED': 'completed',
+    'FAILED': 'failed',
+  };
+  return statusMap[ltxStatus] || 'queued';
 }
 
 /**
