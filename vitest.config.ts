@@ -8,7 +8,13 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './lib'),
+      '@': path.resolve(__dirname, './'),
+    },
+  },
+  css: {
+    postcss: {
+      // Disable postcss for tests
+      plugins: [],
     },
   },
 });
