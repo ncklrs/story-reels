@@ -71,6 +71,13 @@ export interface VideoJob {
   metadata?: any;
   createdAt: Date;
   completedAt?: Date;
+  // Credit tracking fields
+  estimatedCredits?: number;
+  actualCredits?: number;
+  costUSD?: number;
+  usedApiKey?: boolean;
+  creditReserved?: boolean;
+  creditConsumed?: boolean;
 }
 
 export interface SoraGenerateRequest {

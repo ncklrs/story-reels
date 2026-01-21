@@ -4,9 +4,10 @@ import { generateSoraVideo, getSoraVideoStatus, SoraVideoResponse } from '../lib
 import { generateVeoVideo, getVeoVideoStatus, VeoVideoResponse } from '../lib/integrations/veo';
 import { generateLtxVideo, getLtxVideoStatus } from '../lib/integrations/fal';
 import { downloadVideo, uploadVideo } from '../lib/storage';
-import { updateVideoJob } from '../lib/repositories/videoJobs';
+import { updateVideoJob, getVideoJob } from '../lib/repositories/videoJobs';
 import { createLogger } from '../lib/logger';
 import { SoraGenerateRequest, VeoGenerateRequest, LtxGenerateRequest, LtxVideoResponse, VideoProvider } from '../lib/types';
+import { consumeCredits, releaseCredits } from '../lib/services/credit-service';
 
 /**
  * Video Generation Worker
@@ -80,7 +81,23 @@ async function processVideoJob(job: Job<VideoGenerationJobData>): Promise<void> 
 
     jobLogger.info('Video uploaded to blob storage', { url: uploadResult.url });
 
-    // Step 5: Update database with final results
+    // Step 5: Consume credits if reserved
+    const videoJobRecord = await getVideoJob(job.data.jobId);
+    if (videoJobRecord?.userId && videoJobRecord.creditReserved && !videoJobRecord.creditConsumed) {
+      const creditsToConsume = videoJobRecord.estimatedCredits || 0;
+      if (creditsToConsume > 0) {
+        jobLogger.info('Consuming reserved credits', { credits: creditsToConsume });
+        await consumeCredits(videoJobRecord.userId, creditsToConsume, job.data.jobId);
+
+        // Mark credits as consumed
+        await updateVideoJob(job.data.jobId, {
+          creditConsumed: true,
+          actualCredits: creditsToConsume,
+        });
+      }
+    }
+
+    // Step 6: Update database with final results
     await updateVideoJob(job.data.jobId, {
       status: 'completed',
       videoUrl: uploadResult.url,
@@ -96,6 +113,21 @@ async function processVideoJob(job: Job<VideoGenerationJobData>): Promise<void> 
     jobLogger.error('Job failed', error, {
       errorMessage: error.message,
     });
+
+    // Release reserved credits on failure
+    try {
+      const videoJobRecord = await getVideoJob(job.data.jobId);
+      if (videoJobRecord?.userId && videoJobRecord.creditReserved && !videoJobRecord.creditConsumed) {
+        const creditsToRelease = videoJobRecord.estimatedCredits || 0;
+        if (creditsToRelease > 0) {
+          jobLogger.info('Releasing reserved credits due to failure', { credits: creditsToRelease });
+          await releaseCredits(videoJobRecord.userId, creditsToRelease, job.data.jobId);
+        }
+      }
+    } catch (releaseError: any) {
+      // Log but don't fail - credit release failure shouldn't prevent job error handling
+      jobLogger.error('Failed to release credits', releaseError);
+    }
 
     // Update database with error and full context
     await updateVideoJob(job.data.jobId, {

@@ -61,6 +61,9 @@ export interface UpdateVideoJobData {
   errorMessage?: string;
   completedAt?: Date;
   metadata?: any;
+  // Credit tracking fields
+  creditConsumed?: boolean;
+  actualCredits?: number;
 }
 
 /**
@@ -127,6 +130,8 @@ export async function updateVideoJob(
         ...(data.errorMessage !== undefined && { errorMessage: data.errorMessage }),
         ...(data.completedAt !== undefined && { completedAt: data.completedAt }),
         ...(data.metadata !== undefined && { metadata: data.metadata }),
+        ...(data.creditConsumed !== undefined && { creditConsumed: data.creditConsumed }),
+        ...(data.actualCredits !== undefined && { actualCredits: data.actualCredits }),
       },
     });
 
@@ -251,6 +256,13 @@ function mapDatabaseJobToVideoJob(dbJob: any): VideoJob {
     metadata: dbJob.metadata,
     createdAt: dbJob.createdAt,
     completedAt: dbJob.completedAt,
+    // Credit tracking fields
+    estimatedCredits: dbJob.estimatedCredits ? parseFloat(dbJob.estimatedCredits.toString()) : undefined,
+    actualCredits: dbJob.actualCredits ? parseFloat(dbJob.actualCredits.toString()) : undefined,
+    costUSD: dbJob.costUSD ? parseFloat(dbJob.costUSD.toString()) : undefined,
+    usedApiKey: dbJob.usedApiKey,
+    creditReserved: dbJob.creditReserved,
+    creditConsumed: dbJob.creditConsumed,
   };
 }
 
