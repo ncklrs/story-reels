@@ -1,0 +1,211 @@
+openapi: 3.0.3
+info:
+  title: Video Editor Export API
+  version: 1.0.0
+  description: API endpoints for exporting edited timelines
+
+paths:
+  /api/editor/export:
+    post:
+      summary: Create export job
+      operationId: createExport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExportRequest'
+      responses:
+        '202':
+          description: Export job created and queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJobResponse'
+        '400':
+          description: Invalid request (timeline has unfinished clips, invalid settings, etc.)
+        '404':
+          description: Timeline not found
+        '403':
+          description: User does not own this timeline
+        '401':
+          description: Not authenticated
+
+  /api/editor/export/{jobId}:
+    get:
+      summary: Get export job status
+      operationId: getExportStatus
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Export job status retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJobResponse'
+        '404':
+          description: Export job not found
+        '403':
+          description: User does not own this export job
+        '401':
+          description: Not authenticated
+
+  /api/editor/exports:
+    get:
+      summary: Get user's export history
+      operationId: getUserExports
+      parameters:
+        - name: timelineId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Filter by timeline (optional)
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Export history retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  exports:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ExportJobResponse'
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+        '401':
+          description: Not authenticated
+
+components:
+  schemas:
+    CreateExportRequest:
+      type: object
+      required:
+        - timelineId
+        - format
+        - quality
+        - resolution
+      properties:
+        timelineId:
+          type: string
+          format: uuid
+        format:
+          type: string
+          enum: [mp4, webm, both]
+          description: Export format(s)
+        quality:
+          type: string
+          enum: [high, medium, low]
+          description: Video quality preset
+        resolution:
+          type: string
+          pattern: '^\d+x\d+$'
+          example: '1920x1080'
+          description: Output resolution (widthxheight)
+
+    ExportJobResponse:
+      type: object
+      required:
+        - id
+        - timelineId
+        - userId
+        - format
+        - quality
+        - resolution
+        - status
+        - progress
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        timelineId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        format:
+          type: string
+          enum: [mp4, webm, both]
+        quality:
+          type: string
+          enum: [high, medium, low]
+        resolution:
+          type: string
+          example: '1920x1080'
+        status:
+          type: string
+          enum: [queued, processing, completed, failed]
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Completion percentage
+        mp4Url:
+          type: string
+          format: uri
+          nullable: true
+          description: Signed R2 URL for MP4 (available when status=completed)
+        webmUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: Signed R2 URL for WebM (available when status=completed)
+        mp4Size:
+          type: integer
+          nullable: true
+          description: MP4 file size in bytes
+        webmSize:
+          type: integer
+          nullable: true
+          description: WebM file size in bytes
+        estimatedDuration:
+          type: integer
+          nullable: true
+          description: Estimated processing time in seconds
+        actualDuration:
+          type: integer
+          nullable: true
+          description: Actual processing time in seconds
+        errorMessage:
+          type: string
+          nullable: true
+          description: Error details if status=failed
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true

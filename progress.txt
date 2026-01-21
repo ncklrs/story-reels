@@ -1,0 +1,156 @@
+# Ralph Progress Log
+# Feature: LTX-2 + Credit-Based Subscription System
+# Branch: ralph/ltx-credit-system
+# Started: 2026-01-21
+
+## Codebase Patterns
+- Pre-existing Redis/BullMQ type conflicts exist (ioredis version mismatch) - ignore these
+- Pricing calculations round up to nearest minute using Math.ceil(seconds / 60)
+- Video providers follow integration pattern: generateXxxVideo(), getXxxVideoStatus()
+- Provider types must be updated in: lib/types.ts, lib/validation.ts, lib/apiKeySession.ts, errors.ts
+- Error handlers (handleXxxError) go in lib/integrations/errors.ts
+- API key session: lib/apiKeySession.ts (createSession) and src/app/api/auth/session/route.ts (getApiKeyFromSession)
+
+---
+
+## 2026-01-21 10:40 - US-001
+- Implemented centralized pricing configuration
+- Files changed: lib/pricing.ts (new)
+- **Learnings for future iterations:**
+  - PROVIDER_PRICING contains actual costs (costPerSecond), user costs (userCostPerSecond with 2x markup), and creditMultiplier
+  - Credit packs have bulk discounts: 10% off at 100 credits, 20% off at 500 credits
+  - LTX/Veo use 1x multiplier (standard), Sora uses 5x/10x (premium) to maintain margin
+---
+
+## 2026-01-21 10:55 - US-002
+- Implemented LTX type definitions
+- Files changed: lib/types.ts
+- **Learnings for future iterations:**
+  - VideoProvider type union is at line 54 in lib/types.ts
+  - Each provider follows pattern: *Model type, *GenerateRequest interface, *Response interface
+  - Scene.videoJob.provider was hardcoded - updated to use VideoProvider type for DRY
+  - Fal.ai returns status as 'IN_QUEUE' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' (uppercase)
+---
+
+## 2026-01-21 11:10 - US-003
+- Implemented Fal.ai LTX Integration
+- Files changed: lib/integrations/fal.ts (new), lib/integrations/errors.ts
+- **Learnings for future iterations:**
+  - Fal.ai uses queue API pattern: POST to submit, GET /requests/{id}/status to poll
+  - Authorization header format: "Key ${FAL_API_KEY}" (not "Bearer")
+  - Response returns `request_id` for job tracking
+  - handleFalError() maps HTTP status codes to VideoErrorCode enum
+  - errors.ts provider type needed update to include 'ltx' in two places
+  - Fal.ai returns 422 for validation errors (unlike 400 for most APIs)
+---
+
+## 2026-01-21 11:20 - US-004
+- Refactored Fal.ai error handling to match existing pattern
+- Files changed: lib/integrations/errors.ts, lib/integrations/fal.ts
+- **Learnings for future iterations:**
+  - Error handlers (handleSoraError, handleVeoError, handleFalError) should be in errors.ts
+  - Provider-specific integrations import their error handler from errors.ts
+  - 422 status is specific to Fal.ai (validation errors) - other APIs use 400
+---
+
+## 2026-01-21 11:30 - US-005
+- Implemented Worker LTX Support
+- Files changed: workers/video-generation-worker.ts, lib/queue.ts
+- **Learnings for future iterations:**
+  - Worker functions (initiateVideoGeneration, checkProviderStatus) use switch-like if/else
+  - LTX status uses uppercase (IN_QUEUE, COMPLETED) - needs mapLtxStatusToCommon() to normalize
+  - VideoGenerationJobData had sessionToken but code used apiKey - added apiKey field
+  - Added aspectRatio field to VideoGenerationJobData for LTX
+  - Pre-existing Redis type errors in queue.ts (ioredis version mismatch) - ignore these
+---
+
+## 2026-01-21 11:40 - US-006
+- Implemented Video Generate API LTX Support
+- Files changed: src/app/api/video/generate/route.ts, lib/validation.ts, lib/apiKeySession.ts, src/app/api/auth/session/route.ts
+- **Learnings for future iterations:**
+  - Provider validation is in lib/validation.ts (videoProviderSchema)
+  - Session-based API key management in lib/apiKeySession.ts and src/app/api/auth/session/route.ts
+  - For LTX, platform can use FAL_API_KEY from env if user doesn't have their own key
+  - DEFAULT_PROVIDER env var controls default provider (fallback to 'ltx')
+  - All provider type definitions need to be updated in multiple places when adding new provider
+---
+
+## 2026-01-21 11:55 - US-007
+- Implemented Credit System Database Models
+- Files changed: prisma/schema.prisma, prisma/migrations/20260121155538_add_credit_system_models/
+- **Learnings for future iterations:**
+  - Prisma schema at prisma/schema.prisma
+  - Use `npx prisma migrate dev --name migration_name --create-only` to create migration without applying
+  - Credit system uses Decimal(10,2) for credit amounts
+  - User model has 1:1 relations to Subscription and CreditBalance
+  - CreditBalance has 1:many relation to CreditTransaction
+  - StripeWebhookEvent uses stripeEventId for idempotency
+---
+
+## 2026-01-21 12:00 - US-008
+- Implemented VideoJob Credit Fields
+- Files changed: prisma/schema.prisma, prisma/migrations/20260121155732_add_videojob_credit_fields/
+- **Learnings for future iterations:**
+  - VideoJob now tracks: estimatedCredits, actualCredits, costUSD, usedApiKey, creditReserved, creditConsumed
+  - usedApiKey flag distinguishes between credit-based and API-key users
+  - creditReserved/creditConsumed track the credit lifecycle (reserve on start -> consume on complete / release on fail)
+---
+
+## 2026-01-21 12:10 - US-009
+- Implemented Stripe SDK Integration
+- Files changed: lib/integrations/stripe.ts (new), src/app/api/products/[productId]/generate/route.ts, src/app/components/EmbeddedPage.tsx
+- **Learnings for future iterations:**
+  - Stripe SDK version determines required apiVersion (v20.2.0 requires '2025-12-15.clover')
+  - Check node_modules/stripe/types/apiVersion.d.ts for correct version
+  - Stripe client exports: createCheckoutSession, createCustomerPortalSession, constructWebhookEvent, getOrCreateCustomer
+  - CREDIT_PACKS re-exported from pricing.ts for UI consumption
+  - Fixed apiKey missing from addVideoGenerationJob call in product generate route
+  - Fixed TypeScript error in EmbeddedPage by adding disabled property to fullscreenAction
+---
+
+## 2026-01-21 12:20 - US-010
+- Implemented Credit Service Core Functions
+- Files changed: lib/services/credit-service.ts (new)
+- **Learnings for future iterations:**
+  - Credit flow: reserve (job start) → consume (success) or release (failure)
+  - Prisma transactions ensure atomicity: prisma.$transaction(async (tx) => {...})
+  - Prisma Decimal uses methods: .toNumber(), .negated(), .plus(), .minus(), .lessThan()
+  - CreditTransaction types: 'reservation', 'consumption', 'release', 'payg_purchase', 'subscription_grant', 'admin_adjustment', 'refund'
+  - Row-level locking happens implicitly within transaction when reading then writing
+---
+
+## 2026-01-21 (Continued Session) - US-011 through US-024 COMPLETE!
+
+All remaining user stories (US-011 through US-024) have been implemented:
+
+### API Endpoints
+- US-011: GET /api/credits/balance - Returns user's credit balance
+- US-012: GET /api/credits/transactions - Paginated transaction history
+- US-013: POST /api/payments/checkout - Creates Stripe Checkout session
+- US-014: POST /api/webhooks/stripe - Handles Stripe webhooks with idempotency
+- US-015: Updated POST /api/video/generate with credit check/reserve
+- US-016: Worker credit consumption/release on job completion/failure
+
+### UI Components
+- US-017: ProviderSelector.tsx - Provider selection with credit costs
+- US-018: CreditBalanceDisplay.tsx - Header balance display
+- US-019: /credits/buy and /credits/success pages
+- US-020: SceneGenerateForm.tsx - Cost preview and insufficient credits warning
+- US-021: InsufficientCreditsModal.tsx - Modal for insufficient credits error
+
+### Documentation & Tests
+- US-022: .env.example updated with FAL, Stripe, and billing config vars
+- US-023: test/services/credit-service.test.ts - 22 unit tests
+- US-024: test/integrations/ltx.test.ts - 18 mock mode integration tests
+
+**LEARNINGS FOR FUTURE ITERATIONS:**
+- Vitest mocking: vi.mock() is hoisted, define mock object inside factory function
+- Vitest config @ alias should map to './' not './lib'
+- Tests excluded from tsconfig but vitest resolves @ alias via its own config
+- .env.example was gitignored by `.env*` pattern - added `!.env.example` exception
+- Stripe apiVersion changes with SDK version - check node_modules/stripe/types/apiVersion.d.ts
+- Webhook idempotency: Store event ID in StripeWebhookEvent before processing
+
+## COMPLETE - All 24 User Stories Passing!
+---
+

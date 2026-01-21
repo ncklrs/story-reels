@@ -4,6 +4,7 @@ A production-ready Next.js application for generating multi-scene videos using O
 
 ## Features
 
+- **User Authentication**: Secure email/password authentication with NextAuth v5
 - **Multi-Scene Storyboards**: Create complex narratives with multiple scenes
 - **Character Consistency**: Use identity tags to maintain character appearance across scenes
 - **Visual Presets**: 10 pre-configured styles (Cinematic, Documentary, Commercial, etc.)
@@ -12,6 +13,7 @@ A production-ready Next.js application for generating multi-scene videos using O
 - **Secure API Key Storage**: Encrypted storage using libsodium
 - **Cost Estimation**: See estimated costs before generating videos
 - **Video Preview**: Built-in video player for generated content
+- **Guest Mode**: Use the app without signing in (optional authentication)
 
 ## Quick Start
 
@@ -19,7 +21,7 @@ A production-ready Next.js application for generating multi-scene videos using O
 
 - Node.js 18+
 - Redis (for job queue)
-- PostgreSQL database (optional, for production)
+- PostgreSQL database (recommended for authentication)
 - API keys for Sora 2 or Veo 3.1
 
 ### Installation
@@ -39,8 +41,15 @@ cp .env.example .env.local
 openssl rand -base64 32
 # Add to .env.local as ENCRYPTION_KEY
 
+# Generate NextAuth secret
+openssl rand -base64 32
+# Add to .env.local as NEXTAUTH_SECRET
+
 # Start Redis (if not running)
 redis-server
+
+# Setup database (if using authentication)
+npx prisma migrate dev
 
 # Run development server
 npm run dev
@@ -58,11 +67,19 @@ ENCRYPTION_KEY=<generated-32-byte-key>
 BLOB_READ_WRITE_TOKEN=<vercel-blob-token>
 REDIS_URL=redis://localhost:6379
 
+# Authentication (NextAuth)
+NEXTAUTH_SECRET=<generated-32-byte-key>
+NEXTAUTH_URL=http://localhost:3000
+
+# Database (required for authentication)
+DATABASE_URL=postgresql://...
+
 # Optional (can also add via UI)
 OPENAI_API_KEY=sk-...
 GOOGLE_CLOUD_PROJECT_ID=...
-DATABASE_URL=postgresql://...
 ```
+
+For detailed authentication setup instructions, see [NEXTAUTH_SETUP.md](./NEXTAUTH_SETUP.md).
 
 ## Usage
 
@@ -118,8 +135,9 @@ Click "Generate Video" on any scene. The system will:
 
 - **Frontend**: Next.js 15, React 19, TypeScript, Tailwind CSS v4
 - **Backend**: Next.js API Routes, BullMQ, Redis
+- **Authentication**: NextAuth v5 with credentials provider
 - **Storage**: Vercel Blob Storage
-- **Database**: PostgreSQL (Supabase/Neon)
+- **Database**: PostgreSQL with Prisma ORM (Supabase/Neon)
 - **Video APIs**: OpenAI Sora 2, Google Veo 3.1
 
 ### Key Components

@@ -1,0 +1,53 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+name = "AI Video Pro"
+client_id = "" # Will be populated during app creation
+application_url = "https://your-domain.com" # Update with your production URL
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+dev_store_url = "" # Your development store URL (e.g., your-store.myshopify.com)
+
+[access_scopes]
+# Scopes required for the app
+scopes = "read_products,read_inventory,read_files,read_product_listings,write_draft_orders"
+
+[auth]
+redirect_urls = [
+  "https://your-domain.com/api/shopify/callback",
+  "https://your-domain.com/api/auth/callback/shopify",
+  "http://localhost:3000/api/shopify/callback",
+  "http://localhost:3000/api/auth/callback/shopify"
+]
+
+[webhooks]
+api_version = "2024-10"
+
+# App subscriptions to track billing usage
+[[webhooks.subscriptions]]
+topics = [ "app_subscriptions/update" ]
+uri = "/api/shopify/webhooks/app-subscription"
+
+# Product updates to keep catalog in sync
+[[webhooks.subscriptions]]
+topics = [ "products/create", "products/update", "products/delete" ]
+uri = "/api/shopify/webhooks/products"
+
+[pos]
+embedded = false
+
+# App proxy configuration (optional - for storefront integration)
+# Uncomment if you want to display videos on the storefront
+# [app_proxy]
+# url = "https://your-domain.com/proxy"
+# subpath = "apps/video-pro"
+# prefix = "a"
+
+# Extensions configuration
+[extensions]
+# Future: Add theme app extensions or checkout UI extensions here
+
+[extensions.development]
+# Development settings for extensions
+root_dir = "extensions"

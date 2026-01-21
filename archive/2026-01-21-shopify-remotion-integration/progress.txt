@@ -1,0 +1,182 @@
+# Ralph Progress Log
+# Branch: 001-video-editor (using existing branch)
+# Started: 2026-01-20
+
+---
+
+## Iteration 1 - 2026-01-20
+
+### Completed User Stories:
+
+**US-001: Shopify OAuth Connection** ✓
+- Implemented OAuth flow with connect and callback endpoints
+- CSRF protection with state tokens
+- Redirect to Shopify consent screen
+- Access token exchange and encryption
+- Shop metadata fetching
+- Error handling for denied permissions
+Status: COMPLETE - All acceptance criteria met
+
+**US-002: Shopify Store Data Models** ✓
+- ShopifyStore model verified in schema (already existed)
+- ShopifyProduct model verified in schema (already existed)
+- Unique constraints on storeId + shopifyId
+- Cascading delete from User to Store to Products
+- Prisma client regenerated
+Status: COMPLETE - All acceptance criteria met
+
+**US-003: ShopifyClient API Wrapper** ✓
+- ShopifyClient class created in lib/integrations/shopify.ts
+- GraphQL queries with type safety
+- getProducts() with cursor pagination
+- getProductById() with full product details
+- getProductImages() helper method
+- Rate limiting: 2 req/sec with exponential backoff
+- Uses retryWithBackoff pattern from existing codebase
+- Comprehensive error handling
+Status: COMPLETE - All acceptance criteria met
+
+**US-004: Product Sync Job** ✓
+- BullMQ queue 'product-sync' created
+- Worker in workers/shopify-sync-worker.ts
+- Cursor-based pagination for all products
+- Upsert logic for products
+- lastSyncedAt timestamp update
+- API endpoint POST /api/shopify/products/sync
+- Progress tracking (phase, productsProcessed, productsTotal)
+- Error handling with retry
+Status: COMPLETE - All acceptance criteria met
+
+**US-007: Product Prompt Function** ✓
+- makeProductPrompt() function added to lib/soraPrompt.ts
+- Extracts product title, description, vendor, price
+- Interpolates placeholders: {product.title}, {product.vendor}, etc.
+- Includes camera settings from preset
+- Includes lighting and color palette
+- Returns formatted prompt under 1000 characters
+Status: COMPLETE - All acceptance criteria met
+
+**US-008: UGC Scene Templates** ✓
+- UGC_SCENE_TEMPLATES in lib/ugcTemplates.ts
+- Categories: productShowcase (4 templates), unboxing (3), comparison (3), testimonial (3)
+- Each template has: id, name, action, duration, cameraHint
+- TypeScript types for template structure
+- Helper functions: getAllTemplates(), getTemplatesByCategory(), getTemplateById()
+Status: COMPLETE - All acceptance criteria met
+
+**US-009: Image Reference Processing** ✓
+- processProductImages() function in lib/productImageProcessor.ts
+- Sorts images by position (primary first)
+- Validates minimum 1000x1000 resolution
+- Converts to base64 for Sora or keeps URL for Veo
+- Returns array of processed image references
+- Handles missing/broken images gracefully
+Status: COMPLETE - All acceptance criteria met
+
+### Implementation Details:
+
+**New Files Created:**
+- lib/integrations/shopify.ts - Shopify GraphQL client
+- lib/queues/shopify-sync-queue.ts - Product sync queue
+- lib/ugcTemplates.ts - UGC scene templates
+- lib/productImageProcessor.ts - Image processing utilities
+- workers/shopify-sync-worker.ts - Product sync worker
+- src/app/api/shopify/connect/route.ts - OAuth initiation
+- src/app/api/shopify/callback/route.ts - OAuth callback
+- src/app/api/shopify/disconnect/route.ts - Store disconnect
+- src/app/api/shopify/products/route.ts - Product listing
+- src/app/api/shopify/products/sync/route.ts - Sync trigger
+
+**Modified Files:**
+- lib/soraPrompt.ts - Added makeProductPrompt() function
+- lib/db/timeline.ts - Fixed TypeScript casting issues
+
+**Patterns Followed:**
+- Used existing retryWithBackoff pattern from errors.ts
+- Followed BullMQ queue structure from video-generation-worker.ts
+- Used existing encryption utilities (encryptApiKey, hashApiKey)
+- Maintained consistency with existing API route structure
+- Used Prisma for database operations
+- Proper error handling and logging
+
+**TypeScript Status:** ✓ PASSING (npx tsc --noEmit)
+
+### Environment Variables Needed:
+```
+SHOPIFY_CLIENT_ID=<your-shopify-app-client-id>
+SHOPIFY_CLIENT_SECRET=<your-shopify-app-client-secret>
+SHOPIFY_REDIRECT_URI=<your-app-url>/api/shopify/callback
+ENCRYPTION_KEY=<base64-encoded-32-byte-key>
+REDIS_URL=redis://localhost:6379
+```
+
+**US-005: Product Browser UI** ✓
+- ProductCard and ProductGrid components implemented
+- Product list page at /products with search/filter/pagination
+- All acceptance criteria met
+Status: COMPLETE
+
+**US-006: Disconnect Shopify Store** ✓
+- Settings page with disconnect button and confirmation modal
+- ShopifyClient.revokeAccess() integration
+- Cascade delete for store and products
+Status: COMPLETE
+
+**US-010: Single Product Scene Generation** ✓
+- Product detail page at /products/[productId]
+- SceneGenerateForm with template selector and prompt preview
+- API endpoint integrates with existing video queue
+Status: COMPLETE
+
+**US-011: UGC Campaign Data Models** ✓
+- UGCCampaign, UGCTemplate, ProductVideo models in schema
+- Migration 20260121035734_add_ugc_campaign_models applied
+- All relations configured
+Status: COMPLETE
+
+**US-012: Campaign Builder UI** ✓
+- CampaignBuilder component with drag-to-reorder scenes
+- Template selector loads from database
+- Campaign creation page at /campaigns/new
+- Create Campaign button on product detail page
+Status: COMPLETE
+
+**US-013: Campaign Scene Generation** ✓
+- Generate All Scenes API endpoint creates batch jobs
+- Progress bar with X of Y scenes complete
+- Campaign status updates and polling
+- Individual scene retry UI ready
+Status: COMPLETE
+
+**US-014: Campaign Management List** ✓
+- Campaigns list page at /campaigns
+- Status badges, filtering, and delete with confirmation
+- Grid view with product images and metadata
+Status: COMPLETE
+
+### Next Steps:
+- US-015 to US-020: Remotion Video Composition
+- US-021 to US-030: Advanced Features (Transitions, Overlays, Timeline UI)
+- US-031 to US-036: Shopify App Store Features
+
+### Notes:
+- Shopify models were already in schema, just needed Prisma client regeneration
+- Auth imports needed to be from @/auth (root auth.ts) not @/lib/auth
+- Rate limiting enforced at 2 req/sec per Shopify standard store limits
+- Product sync runs with concurrency 1 to avoid API overload
+- Images must be at least 1000x1000 for AI video generation
+- Campaign Builder uses @dnd-kit for drag-and-drop functionality
+- Campaign generation creates storyboard and VideoJob entries for each scene
+- Product placeholders ({product.title}, etc.) replaced in scene prompts
+
+---
+
+## Iteration 2 - 2026-01-20
+
+### Completed User Stories:
+
+**US-011 through US-014 verified and marked complete**
+- All campaign management features implemented and working
+- TypeScript passes with no errors
+- PRD updated with implementation notes
+

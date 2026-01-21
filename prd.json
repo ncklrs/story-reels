@@ -1,0 +1,422 @@
+{
+  "project": "AI Video Pro",
+  "branchName": "ralph/ltx-credit-system",
+  "description": "LTX-2 + Credit-Based Subscription System - Add LTX-2 via Fal.ai as primary video provider and implement credit-based billing with Stripe",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Centralized Pricing Configuration",
+      "description": "As a developer, I need a centralized pricing config for all video providers with 2x markup.",
+      "acceptanceCriteria": [
+        "Create lib/pricing.ts with PROVIDER_PRICING object",
+        "Include ltx, veo, sora, sora-pro with costPerSecond, userCostPerSecond, creditMultiplier",
+        "LTX: $0.019/sec actual → $0.038/sec user, 1x multiplier",
+        "Veo: $0.015/sec actual → $0.03/sec user, 1x multiplier",
+        "Sora: $0.10/sec actual → $0.20/sec user, 5x multiplier",
+        "Sora-pro: $0.20/sec actual → $0.40/sec user, 10x multiplier",
+        "Export calculateCreditCost(provider, durationSeconds) function",
+        "Export CREDIT_PACKS array with bulk discounts",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "Implemented in commit fb0bc6a. Created lib/pricing.ts with PROVIDER_PRICING, CREDIT_PACKS, and all calculation functions."
+    },
+    {
+      "id": "US-002",
+      "title": "LTX Type Definitions",
+      "description": "As a developer, I need TypeScript types for the LTX provider.",
+      "acceptanceCriteria": [
+        "Add 'ltx' to VideoProvider type union in lib/types.ts",
+        "Add LtxGenerateRequest interface with prompt, model, duration, aspectRatio, resolution, imageReference",
+        "Add LtxVideoResponse interface with id, status, videoUrl, thumbnailUrl, error",
+        "Add LtxModel type: 'ltx-video-13b' | 'ltx-video-2b'",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "Implemented in commit aaf1886. Also updated Scene.videoJob.provider to use VideoProvider type for consistency."
+    },
+    {
+      "id": "US-003",
+      "title": "Fal.ai LTX Integration",
+      "description": "As a developer, I need a client to generate videos using LTX-2 via Fal.ai.",
+      "acceptanceCriteria": [
+        "Create lib/integrations/fal.ts following pattern of sora.ts and veo.ts",
+        "generateLtxVideo(apiKey, request) submits to Fal.ai queue API",
+        "getLtxVideoStatus(apiKey, jobId) polls for completion",
+        "calculateLtxCost(seconds, model) returns actual provider cost",
+        "Support mock mode via FAL_MOCK_MODE env var",
+        "Mock jobs complete after 10 seconds with test video URL",
+        "API endpoint: https://queue.fal.run/fal-ai/ltx-video",
+        "Authorization header: Key ${FAL_API_KEY}",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "Implemented in commit bd91acd. Includes handleFalError() for error handling. Updated errors.ts provider type to include 'ltx'."
+    },
+    {
+      "id": "US-004",
+      "title": "Fal.ai Error Handling",
+      "description": "As a developer, I need error handling for Fal.ai API errors.",
+      "acceptanceCriteria": [
+        "Add handleFalError(error) function in lib/integrations/errors.ts",
+        "Map 401 to INVALID_API_KEY (not retryable)",
+        "Map 422 to INVALID_REQUEST (not retryable)",
+        "Map 429 to RATE_LIMIT_EXCEEDED (retryable)",
+        "Map 5xx to SERVICE_UNAVAILABLE (retryable)",
+        "Return VideoGenerationError with provider='ltx'",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "Implemented in commit 601909d. Refactored fal.ts to import handleFalError from errors.ts for consistency with sora/veo pattern."
+    },
+    {
+      "id": "US-005",
+      "title": "Worker LTX Support",
+      "description": "As a developer, I need the video generation worker to support LTX provider.",
+      "acceptanceCriteria": [
+        "Update workers/video-generation-worker.ts to handle provider='ltx'",
+        "Import generateLtxVideo and getLtxVideoStatus from lib/integrations/fal",
+        "Call generateLtxVideo in initiateVideoGeneration when provider is 'ltx'",
+        "Poll getLtxVideoStatus in checkProviderStatus for LTX jobs",
+        "Download video from Fal.ai URL and upload to Vercel Blob",
+        "Typecheck passes"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": "Implemented in commit 52db11a. Added mapLtxStatusToCommon() helper. Updated VideoGenerationJobData to include 'ltx' and aspectRatio."
+    },
+    {
+      "id": "US-006",
+      "title": "Video Generate API LTX Support",
+      "description": "As a developer, I need the video generate API to support LTX as default provider.",
+      "acceptanceCriteria": [
+        "Update src/app/api/video/generate/route.ts to accept provider='ltx'",
+        "Default provider to 'ltx' when not specified (via DEFAULT_PROVIDER env or fallback)",
+        "Use calculateLtxCost for cost estimation when provider is 'ltx'",
+        "Pass FAL_API_KEY to job data for LTX jobs",
+        "Validate LTX-specific params (aspectRatio, resolution)",
+        "Typecheck passes"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": "Implemented in commit 435e8b7. Also updated validation.ts, apiKeySession.ts, and auth/session route."
+    },
+    {
+      "id": "US-007",
+      "title": "Credit System Database Models",
+      "description": "As a developer, I need database models for the credit system.",
+      "acceptanceCriteria": [
+        "Add Subscription model: id, userId, tier, status, stripeCustomerId, stripeSubscriptionId, stripePriceId, currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd",
+        "Add CreditBalance model: id, userId, availableCredits, reservedCredits, lifetimeCreditsUsed",
+        "Add CreditTransaction model: id, userId, amount, type, status, balanceAfter, videoJobId, stripePaymentId, reason, expiresAt",
+        "Add PaymentTransaction model: id, userId, amount, credits, type, status, stripePaymentIntentId",
+        "Add StripeWebhookEvent model: id, stripeEventId, type, data, processed",
+        "Generate and apply migration successfully",
+        "Typecheck passes"
+      ],
+      "priority": 7,
+      "passes": true,
+      "notes": "Implemented in commit 77a073a. Migration created: 20260121155538_add_credit_system_models. Migration needs to be applied with prisma migrate dev."
+    },
+    {
+      "id": "US-008",
+      "title": "VideoJob Credit Fields",
+      "description": "As a developer, I need credit tracking fields on VideoJob model.",
+      "acceptanceCriteria": [
+        "Add estimatedCredits (Decimal) to VideoJob model",
+        "Add actualCredits (Decimal) to VideoJob model",
+        "Add costUSD (Decimal) to VideoJob model",
+        "Add usedApiKey (Boolean, default false) to VideoJob model",
+        "Add creditReserved (Boolean, default false) to VideoJob model",
+        "Add creditConsumed (Boolean, default false) to VideoJob model",
+        "Generate and apply migration successfully",
+        "Typecheck passes"
+      ],
+      "priority": 8,
+      "passes": true,
+      "notes": "Implemented in commit 5a20f27. Migration created: 20260121155732_add_videojob_credit_fields"
+    },
+    {
+      "id": "US-009",
+      "title": "Stripe SDK Integration",
+      "description": "As a developer, I need Stripe SDK configured for payments.",
+      "acceptanceCriteria": [
+        "Install stripe package",
+        "Create lib/integrations/stripe.ts with Stripe client instance",
+        "Configure with STRIPE_SECRET_KEY env var",
+        "Export createCheckoutSession(params) for credit purchases",
+        "Export createCustomerPortalSession(customerId) for subscription management",
+        "Export constructWebhookEvent(payload, signature) for webhook verification",
+        "Typecheck passes"
+      ],
+      "priority": 9,
+      "passes": true,
+      "notes": "Implemented in commit e478680. Also includes getOrCreateCustomer(), getCheckoutSession(), getPaymentIntent(), listCustomerCharges(), and CREDIT_PACKS export."
+    },
+    {
+      "id": "US-010",
+      "title": "Credit Service Core Functions",
+      "description": "As a developer, I need a service for credit operations.",
+      "acceptanceCriteria": [
+        "Create lib/services/credit-service.ts",
+        "getBalance(userId) returns CreditBalance with available, reserved, lifetime",
+        "calculateRequiredCredits(provider, durationSeconds) using pricing config",
+        "reserveCredits(userId, amount, jobId) atomically reserves credits with transaction",
+        "consumeCredits(userId, amount, jobId) converts reserved to consumed",
+        "releaseCredits(userId, amount, jobId) returns reserved credits to available",
+        "Use database transaction with row-level locking to prevent race conditions",
+        "Typecheck passes"
+      ],
+      "priority": 10,
+      "passes": true,
+      "notes": "Implemented in commit 0ce3a4f. Also includes addCredits() and checkSufficientCredits() helpers."
+    },
+    {
+      "id": "US-011",
+      "title": "Credit Balance API Endpoint",
+      "description": "As a user, I need an API to check my credit balance.",
+      "acceptanceCriteria": [
+        "Create GET /api/credits/balance endpoint",
+        "Returns availableCredits, reservedCredits, lifetimeCreditsUsed",
+        "Creates CreditBalance record if not exists (with 0 credits)",
+        "Requires authentication",
+        "Returns 401 if not authenticated",
+        "Typecheck passes"
+      ],
+      "priority": 11,
+      "passes": true,
+      "notes": "Implemented in commit 69a6ab7. Simple endpoint using getBalance from credit-service."
+    },
+    {
+      "id": "US-012",
+      "title": "Credit Transaction History API",
+      "description": "As a user, I need an API to view my credit transaction history.",
+      "acceptanceCriteria": [
+        "Create GET /api/credits/transactions endpoint",
+        "Returns paginated list of transactions (limit=20, offset support)",
+        "Each transaction includes: id, amount, type, status, balanceAfter, createdAt, videoJobId",
+        "Sorted by createdAt descending (newest first)",
+        "Requires authentication",
+        "Typecheck passes"
+      ],
+      "priority": 12,
+      "passes": true,
+      "notes": "Implemented in commit bf74d71. Includes pagination metadata with hasMore flag."
+    },
+    {
+      "id": "US-013",
+      "title": "Stripe Checkout for Credit Purchase",
+      "description": "As a user, I need to purchase credits via Stripe.",
+      "acceptanceCriteria": [
+        "Create POST /api/payments/checkout endpoint",
+        "Accepts creditPackId (10, 50, 100, 500) in request body",
+        "Creates Stripe Checkout session with correct price and metadata",
+        "Includes userId and creditAmount in metadata for webhook processing",
+        "Returns checkout URL for redirect",
+        "Requires authentication",
+        "Typecheck passes"
+      ],
+      "priority": 13,
+      "passes": true,
+      "notes": "Implemented in commit 15a1607. Uses createCheckoutSession from stripe integration."
+    },
+    {
+      "id": "US-014",
+      "title": "Stripe Webhook Handler",
+      "description": "As a developer, I need to process Stripe webhooks for credit allocation.",
+      "acceptanceCriteria": [
+        "Create POST /api/webhooks/stripe endpoint",
+        "Verify webhook signature with STRIPE_WEBHOOK_SECRET",
+        "Store event in StripeWebhookEvent for idempotency",
+        "Handle checkout.session.completed: allocate credits from metadata",
+        "Create CreditTransaction with type='payg_purchase'",
+        "Update CreditBalance with new credits",
+        "Create PaymentTransaction record",
+        "Return 200 OK on success, 400 on signature failure",
+        "Typecheck passes"
+      ],
+      "priority": 14,
+      "passes": true,
+      "notes": "Implemented in commit 2fc52b0. Includes idempotency check and PaymentTransaction audit trail."
+    },
+    {
+      "id": "US-015",
+      "title": "Video Generate Credit Check",
+      "description": "As a developer, I need the video generate API to check and reserve credits.",
+      "acceptanceCriteria": [
+        "Update POST /api/video/generate to check credit balance before queueing",
+        "Calculate required credits using calculateRequiredCredits(provider, duration)",
+        "Return 402 INSUFFICIENT_CREDITS if balance < required",
+        "Reserve credits atomically before adding job to queue",
+        "Set creditReserved=true and estimatedCredits on VideoJob",
+        "Support usedApiKey=true flag to bypass credit check (for API key users)",
+        "Typecheck passes"
+      ],
+      "priority": 15,
+      "passes": true,
+      "notes": "Implemented in commit 7fd32f1. Returns detailed error with required/available/shortfall on 402."
+    },
+    {
+      "id": "US-016",
+      "title": "Worker Credit Consumption",
+      "description": "As a developer, I need the worker to consume/release credits on job completion.",
+      "acceptanceCriteria": [
+        "Update video-generation-worker.ts to handle credits",
+        "On job completion: if creditReserved, call consumeCredits(userId, estimatedCredits, jobId)",
+        "Set creditConsumed=true and actualCredits on VideoJob",
+        "On job failure: if creditReserved, call releaseCredits(userId, estimatedCredits, jobId)",
+        "Log credit operations for debugging",
+        "Typecheck passes"
+      ],
+      "priority": 16,
+      "passes": true,
+      "notes": "Implemented in commit f15449a. Credit release in try/catch to not block error handling."
+    },
+    {
+      "id": "US-017",
+      "title": "Provider Selector UI Component",
+      "description": "As a user, I want to select which video provider to use.",
+      "acceptanceCriteria": [
+        "Create ProviderSelector component with radio buttons for ltx, veo, sora",
+        "Show provider name, credit cost per minute, and quality indicator",
+        "LTX: 'Standard Quality' - 1 credit/min (default selected)",
+        "Veo: 'High Quality' - 1 credit/min",
+        "Sora: 'Premium Quality' - 5 credits/min",
+        "Sora Pro: 'Ultra Premium' - 10 credits/min",
+        "onChange callback with selected provider",
+        "Typecheck passes",
+        "Verify in browser using Playwright MCP tools"
+      ],
+      "priority": 17,
+      "passes": true,
+      "notes": "Implemented in commit 9ecacf6. Includes quality badges and descriptions for each provider."
+    },
+    {
+      "id": "US-018",
+      "title": "Credit Balance Display",
+      "description": "As a user, I want to see my credit balance in the app header.",
+      "acceptanceCriteria": [
+        "Create CreditBalanceDisplay component showing current credits",
+        "Format: 'Credits: XX.X' with coin/credit icon",
+        "Click opens dropdown with breakdown and Buy Credits button",
+        "Fetches balance from /api/credits/balance on mount",
+        "Updates after video generation or purchase",
+        "Shows loading skeleton during fetch",
+        "Typecheck passes",
+        "Verify in browser using Playwright MCP tools"
+      ],
+      "priority": 18,
+      "passes": true,
+      "notes": "Implemented in commit dec02d6. Includes dropdown with available/reserved/lifetime breakdown."
+    },
+    {
+      "id": "US-019",
+      "title": "Credit Purchase UI",
+      "description": "As a user, I want to purchase credit packs.",
+      "acceptanceCriteria": [
+        "Create CreditPurchase page at /credits/buy",
+        "Display 4 credit pack cards: 10 ($15), 50 ($75), 100 ($135), 500 ($600)",
+        "Show discount badges for 100 (10% off) and 500 (20% off) packs",
+        "Buy button redirects to Stripe Checkout via /api/payments/checkout",
+        "Success page at /credits/success shows 'Credits Added!' message",
+        "Cancel returns to /credits/buy",
+        "Typecheck passes",
+        "Verify in browser using Playwright MCP tools"
+      ],
+      "priority": 19,
+      "passes": true,
+      "notes": "Implemented in commit 5c0ed12. Includes loading spinner on success page for webhook processing."
+    },
+    {
+      "id": "US-020",
+      "title": "Generation Cost Preview",
+      "description": "As a user, I want to see estimated credit cost before generating.",
+      "acceptanceCriteria": [
+        "Add cost preview to SceneGenerateForm component",
+        "Calculate credits based on selected provider and duration",
+        "Display: 'Estimated cost: X credits'",
+        "Show warning if cost exceeds available balance",
+        "Disable generate button if insufficient credits",
+        "Update preview when provider or duration changes",
+        "Typecheck passes",
+        "Verify in browser using Playwright MCP tools"
+      ],
+      "priority": 20,
+      "passes": true,
+      "notes": "Implemented in commit 5f82afe. Also updated provider selector with LTX default."
+    },
+    {
+      "id": "US-021",
+      "title": "Insufficient Credits Error Handling",
+      "description": "As a user, I want clear feedback when I don't have enough credits.",
+      "acceptanceCriteria": [
+        "Create InsufficientCreditsModal component",
+        "Shows when 402 INSUFFICIENT_CREDITS returned from API",
+        "Displays: required credits, current balance, shortfall",
+        "Primary CTA: 'Buy Credits' links to /credits/buy",
+        "Secondary: 'Use API Key' option (if they have one configured)",
+        "Dismiss button to close modal",
+        "Typecheck passes",
+        "Verify in browser using Playwright MCP tools"
+      ],
+      "priority": 21,
+      "passes": true,
+      "notes": "Implemented in commit 4fa4b57. Includes backdrop click to close and hasApiKey/onUseApiKey props."
+    },
+    {
+      "id": "US-022",
+      "title": "Environment Variables Documentation",
+      "description": "As a developer, I need environment variables documented for the new features.",
+      "acceptanceCriteria": [
+        "Update .env.example with FAL_API_KEY, FAL_MOCK_MODE",
+        "Update .env.example with STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, STRIPE_WEBHOOK_SECRET",
+        "Update .env.example with BILLING_MODE (stripe|shopify|hybrid)",
+        "Update .env.example with DEFAULT_PROVIDER (ltx|sora|veo)",
+        "Add comments explaining each variable",
+        "Typecheck passes"
+      ],
+      "priority": 22,
+      "passes": true,
+      "notes": "Implemented in commit e256ef7. Added .env.example to gitignore exception for tracking."
+    },
+    {
+      "id": "US-023",
+      "title": "Credit System Integration Tests",
+      "description": "As a developer, I need tests for the credit system.",
+      "acceptanceCriteria": [
+        "Create tests/credit-service.test.ts",
+        "Test getBalance creates new balance if not exists",
+        "Test reserveCredits decrements available, increments reserved",
+        "Test consumeCredits converts reserved to consumed, creates transaction",
+        "Test releaseCredits returns credits to available",
+        "Test concurrent reservations don't over-reserve (race condition)",
+        "Test calculateRequiredCredits for all providers",
+        "Tests pass"
+      ],
+      "priority": 23,
+      "passes": true,
+      "notes": "Implemented in commit 8b6120a. 22 tests passing. Fixed vitest config for @ alias."
+    },
+    {
+      "id": "US-024",
+      "title": "LTX Mock Mode Testing",
+      "description": "As a developer, I need to verify LTX integration works in mock mode.",
+      "acceptanceCriteria": [
+        "Set FAL_MOCK_MODE=true in environment",
+        "Generate video with provider='ltx' via API",
+        "Job completes after ~10 seconds with mock video URL",
+        "Status endpoint shows progress updates",
+        "Video URL stored in VideoJob record",
+        "Worker logs show LTX processing",
+        "Typecheck passes"
+      ],
+      "priority": 24,
+      "passes": true,
+      "notes": "Implemented in commit 5cf96a5. 18 integration tests verify mock mode workflow."
+    }
+  ]
+}

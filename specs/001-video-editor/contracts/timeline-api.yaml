@@ -1,0 +1,290 @@
+openapi: 3.0.3
+info:
+  title: Video Editor Timeline API
+  version: 1.0.0
+  description: API endpoints for managing video editor timelines
+
+paths:
+  /api/editor/timeline:
+    get:
+      summary: Get timeline for storyboard
+      operationId: getTimeline
+      parameters:
+        - name: storyboardId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID of the storyboard to load timeline for
+      responses:
+        '200':
+          description: Timeline retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineResponse'
+        '404':
+          description: Timeline not found (create with POST)
+        '403':
+          description: User does not own this storyboard
+        '401':
+          description: Not authenticated
+
+    post:
+      summary: Create new timeline
+      operationId: createTimeline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTimelineRequest'
+      responses:
+        '201':
+          description: Timeline created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineResponse'
+        '400':
+          description: Invalid request (storyboard has no clips, etc.)
+        '409':
+          description: Timeline already exists for this storyboard
+        '403':
+          description: User does not own this storyboard
+        '401':
+          description: Not authenticated
+
+    put:
+      summary: Update timeline (clips, ordering, trim points)
+      operationId: updateTimeline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTimelineRequest'
+      responses:
+        '200':
+          description: Timeline updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineResponse'
+        '400':
+          description: Invalid request (invalid trim ranges, empty clips, etc.)
+        '404':
+          description: Timeline not found
+        '403':
+          description: User does not own this timeline
+        '401':
+          description: Not authenticated
+
+    delete:
+      summary: Delete timeline
+      operationId: deleteTimeline
+      parameters:
+        - name: timelineId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Timeline deleted successfully
+        '404':
+          description: Timeline not found
+        '403':
+          description: User does not own this timeline
+        '401':
+          description: Not authenticated
+
+components:
+  schemas:
+    TimelineResponse:
+      type: object
+      required:
+        - id
+        - storyboardId
+        - userId
+        - clips
+        - totalDuration
+        - editSession
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        storyboardId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        clips:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineClip'
+        totalDuration:
+          type: number
+          description: Total duration in milliseconds
+        editSession:
+          $ref: '#/components/schemas/EditSession'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TimelineClip:
+      type: object
+      required:
+        - id
+        - position
+        - trimStart
+        - trimEnd
+        - duration
+        - sceneId
+        - videoUrl
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: VideoJob ID
+        position:
+          type: integer
+          minimum: 0
+          description: Zero-based position in timeline
+        trimStart:
+          type: number
+          minimum: 0
+          description: Trim start time in seconds
+        trimEnd:
+          type: number
+          minimum: 1
+          description: Trim end time in seconds
+        duration:
+          type: number
+          minimum: 1
+          description: Computed duration (trimEnd - trimStart) in seconds
+        sceneId:
+          type: string
+          format: uuid
+          description: Original scene from storyboard
+        videoUrl:
+          type: string
+          format: uri
+          description: Signed R2 URL (1-hour expiration)
+
+    EditSession:
+      type: object
+      required:
+        - id
+        - timelineId
+        - userId
+        - playheadPosition
+        - zoomLevel
+        - lastSaved
+        - unsavedChanges
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        timelineId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        currentClipId:
+          type: string
+          format: uuid
+          nullable: true
+        playheadPosition:
+          type: number
+          minimum: 0
+          description: Current playhead position in seconds
+        zoomLevel:
+          type: number
+          minimum: 0.1
+          maximum: 5.0
+          description: Timeline zoom level
+        lastSaved:
+          type: string
+          format: date-time
+        unsavedChanges:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateTimelineRequest:
+      type: object
+      required:
+        - storyboardId
+      properties:
+        storyboardId:
+          type: string
+          format: uuid
+          description: Storyboard to create timeline for
+
+    UpdateTimelineRequest:
+      type: object
+      required:
+        - timelineId
+        - clips
+      properties:
+        timelineId:
+          type: string
+          format: uuid
+        clips:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineClipUpdate'
+        editSession:
+          $ref: '#/components/schemas/EditSessionUpdate'
+
+    TimelineClipUpdate:
+      type: object
+      required:
+        - id
+        - position
+        - trimStart
+        - trimEnd
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          minimum: 0
+        trimStart:
+          type: number
+          minimum: 0
+        trimEnd:
+          type: number
+          minimum: 1
+
+    EditSessionUpdate:
+      type: object
+      properties:
+        currentClipId:
+          type: string
+          format: uuid
+          nullable: true
+        playheadPosition:
+          type: number
+          minimum: 0
+        zoomLevel:
+          type: number
+          minimum: 0.1
+          maximum: 5.0

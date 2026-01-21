@@ -133,3 +133,76 @@ export function extractDuration(prompt: string): number | null {
   const match = prompt.match(/Duration:\s*(\d+)\s*seconds/i);
   return match ? parseInt(match[1], 10) : null;
 }
+
+/**
+ * Product data interface for prompt generation
+ */
+export interface ProductData {
+  title: string;
+  description?: string;
+  vendor?: string;
+  price: string;
+  currency: string;
+  productType?: string;
+  tags?: string;
+}
+
+/**
+ * Generate AI video prompt from product data and template (US-007)
+ * Interpolates product data into template placeholders
+ */
+export function makeProductPrompt(
+  product: ProductData,
+  template: string,
+  preset: SoraPreset
+): string {
+  // Replace product placeholders in template
+  let action = template
+    .replace(/\{product\.title\}/g, product.title)
+    .replace(/\{product\.description\}/g, product.description || '')
+    .replace(/\{product\.vendor\}/g, product.vendor || '')
+    .replace(/\{product\.price\}/g, `${product.currency} ${product.price}`)
+    .replace(/\{product\.type\}/g, product.productType || '');
+
+  const sections: string[] = [];
+
+  // 1. Style
+  sections.push(`Style: ${preset.style}.`);
+
+  // 2. Subject (Product)
+  sections.push(`Subject: ${product.title}.`);
+
+  // 3. Action (from template)
+  sections.push(`Action: ${action}.`);
+
+  // 4. Camera
+  const cameraDetails: string[] = [preset.camera.shot];
+  if (preset.camera.lens) cameraDetails.push(preset.camera.lens);
+  if (preset.camera.move) cameraDetails.push(preset.camera.move);
+  sections.push(`Camera: ${cameraDetails.join(', ')}.`);
+
+  // 5. Lighting
+  if (preset.lighting) {
+    sections.push(`Lighting: ${preset.lighting}.`);
+  }
+
+  // 6. Color Palette
+  if (preset.palette && preset.palette.length > 0) {
+    sections.push(`Palette: ${preset.palette.join(', ')}.`);
+  }
+
+  const prompt = sections.join(' ');
+
+  // Ensure prompt is under 1000 characters for product videos
+  if (prompt.length > 1000) {
+    // Truncate description or action if needed
+    const truncated = prompt.substring(0, 997) + '...';
+    console.warn('[Product Prompt] Truncated prompt to 1000 characters', {
+      original: prompt.length,
+      truncated: truncated.length,
+    });
+    return truncated;
+  }
+
+  return prompt;
+}

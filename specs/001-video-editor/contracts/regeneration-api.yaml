@@ -1,0 +1,262 @@
+openapi: 3.0.3
+info:
+  title: Video Editor Clip Regeneration API
+  version: 1.0.0
+  description: API endpoints for requesting clip regeneration with modifications
+
+paths:
+  /api/editor/regenerate:
+    post:
+      summary: Request clip regeneration
+      operationId: requestRegeneration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegenerationRequest'
+      responses:
+        '202':
+          description: Regeneration request created and queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegenerationResponse'
+        '400':
+          description: Invalid request (modification notes too short/long, etc.)
+        '404':
+          description: Clip or timeline not found
+        '403':
+          description: User does not own this timeline/clip
+        '402':
+          description: Insufficient credits (if credit system enabled)
+        '401':
+          description: Not authenticated
+
+  /api/editor/regenerate/{requestId}:
+    get:
+      summary: Get regeneration request status
+      operationId: getRegenerationStatus
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Regeneration status retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegenerationResponse'
+        '404':
+          description: Regeneration request not found
+        '403':
+          description: User does not own this request
+        '401':
+          description: Not authenticated
+
+  /api/editor/regenerations:
+    get:
+      summary: Get user's regeneration history
+      operationId: getUserRegenerations
+      parameters:
+        - name: timelineId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Filter by timeline (optional)
+        - name: clipId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Filter by original clip (optional)
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Regeneration history retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  regenerations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RegenerationResponse'
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+        '401':
+          description: Not authenticated
+
+  /api/editor/regenerate/{requestId}/cost:
+    get:
+      summary: Get cost estimate for regeneration
+      operationId: getRegenerationCost
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Cost estimate calculated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CostEstimate'
+        '404':
+          description: Regeneration request not found
+        '403':
+          description: User does not own this request
+        '401':
+          description: Not authenticated
+
+components:
+  schemas:
+    RegenerationRequest:
+      type: object
+      required:
+        - originalClipId
+        - timelineId
+        - modificationNotes
+      properties:
+        originalClipId:
+          type: string
+          format: uuid
+          description: ID of clip to regenerate
+        timelineId:
+          type: string
+          format: uuid
+          description: Timeline containing the clip
+        modificationNotes:
+          type: string
+          minLength: 10
+          maxLength: 1000
+          description: Description of desired changes
+          example: "Make the lighting brighter and add more motion"
+
+    RegenerationResponse:
+      type: object
+      required:
+        - id
+        - originalClipId
+        - userId
+        - timelineId
+        - modificationNotes
+        - estimatedCost
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        originalClipId:
+          type: string
+          format: uuid
+        newClipId:
+          type: string
+          format: uuid
+          nullable: true
+          description: ID of regenerated clip (available when status=completed)
+        userId:
+          type: string
+          format: uuid
+        timelineId:
+          type: string
+          format: uuid
+        modificationNotes:
+          type: string
+        estimatedCost:
+          type: number
+          format: float
+          description: Estimated cost in USD
+        actualCost:
+          type: number
+          format: float
+          nullable: true
+          description: Actual cost in USD (available when status=completed)
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+        providerJobId:
+          type: string
+          nullable: true
+          description: Sora/Veo job ID for tracking
+        errorMessage:
+          type: string
+          nullable: true
+          description: Error details if status=failed
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    CostEstimate:
+      type: object
+      required:
+        - requestId
+        - estimatedCost
+        - provider
+        - duration
+        - breakdown
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        estimatedCost:
+          type: number
+          format: float
+          description: Total estimated cost in USD
+        provider:
+          type: string
+          enum: [sora, veo]
+          description: AI provider that will be used
+        duration:
+          type: integer
+          description: Video duration in seconds
+        breakdown:
+          type: object
+          properties:
+            baseCost:
+              type: number
+              format: float
+              description: Base generation cost
+            durationMultiplier:
+              type: number
+              format: float
+              description: Duration-based multiplier
+            qualityMultiplier:
+              type: number
+              format: float
+              description: Quality-based multiplier (if applicable)
+          required:
+            - baseCost
+            - durationMultiplier
