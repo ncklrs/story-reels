@@ -12,6 +12,8 @@ import { createVideoJob, updateVideoJob } from '@/lib/repositories/videoJobs';
 import { createSession } from '@/lib/apiKeySession';
 import { getUserIdFromSession } from '@/lib/auth';
 import { VideoProvider } from '@/lib/types';
+import { PricingProvider } from '@/lib/pricing';
+import { checkSufficientCredits, reserveCredits, calculateRequiredCredits } from '@/lib/services/credit-service';
 
 /**
  * POST /api/video/generate
@@ -76,8 +78,48 @@ export async function POST(request: NextRequest) {
     // Get authenticated user ID (optional - supports guest users)
     const userId = await getUserIdFromSession();
 
+    // Determine if using own API key or platform credits
+    // User has their own API key if it's not the platform key
+    const userOwnApiKey = await getApiKeyFromSession(request, provider);
+    const usedApiKey = !!userOwnApiKey; // True if user provided their own API key
+
+    // If not using own API key, check and reserve credits
+    let estimatedCredits = 0;
+    let creditReserved = false;
+
+    if (!usedApiKey && userId) {
+      // Map provider to pricing provider (handle model variations)
+      const pricingProvider: PricingProvider = provider === 'sora'
+        ? (model === 'sora-2-pro' ? 'sora-pro' : 'sora')
+        : provider as PricingProvider;
+
+      // Calculate required credits
+      estimatedCredits = calculateRequiredCredits(pricingProvider, scene.duration);
+
+      // Check sufficient credits
+      const creditCheck = await checkSufficientCredits(userId, pricingProvider, scene.duration);
+      if (!creditCheck.sufficient) {
+        return NextResponse.json(
+          {
+            error: 'INSUFFICIENT_CREDITS',
+            message: 'You do not have enough credits for this video generation.',
+            required: creditCheck.required,
+            available: creditCheck.available,
+            shortfall: creditCheck.shortfall,
+          },
+          { status: 402 }
+        );
+      }
+    }
+
     // Create job ID
     const jobId = uuidv4();
+
+    // Reserve credits before creating job (if using platform credits)
+    if (!usedApiKey && userId && estimatedCredits > 0) {
+      await reserveCredits(userId, estimatedCredits, jobId);
+      creditReserved = true;
+    }
 
     // Create job in database
     await createVideoJob({
@@ -87,6 +129,9 @@ export async function POST(request: NextRequest) {
       sceneId: scene.id,
       provider,
       prompt,
+      estimatedCredits: estimatedCredits > 0 ? estimatedCredits : undefined,
+      usedApiKey,
+      creditReserved,
     });
 
     // Create session token to store API key securely (not in Redis/job data)

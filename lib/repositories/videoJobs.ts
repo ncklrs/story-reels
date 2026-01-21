@@ -46,6 +46,10 @@ export interface CreateVideoJobData {
   prompt: string;
   cost?: number;
   providerJobId?: string;
+  // Credit tracking fields
+  estimatedCredits?: number;
+  usedApiKey?: boolean;
+  creditReserved?: boolean;
 }
 
 export interface UpdateVideoJobData {
@@ -75,6 +79,9 @@ export async function createVideoJob(data: CreateVideoJobData): Promise<VideoJob
         prompt: data.prompt,
         cost: data.cost,
         providerJobId: data.providerJobId,
+        estimatedCredits: data.estimatedCredits,
+        usedApiKey: data.usedApiKey ?? false,
+        creditReserved: data.creditReserved ?? false,
         createdAt: new Date(),
       },
     });
