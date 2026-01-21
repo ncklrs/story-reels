@@ -371,6 +371,114 @@ export function handleVeoError(error: any): VideoGenerationError {
 }
 
 /**
+ * Handle Fal.ai API errors and convert to VideoGenerationError
+ */
+export function handleFalError(error: any): VideoGenerationError {
+  console.error('[Fal.ai Error]', error);
+
+  // Fal.ai API error structure
+  if (error?.response) {
+    const status = error.response.status;
+    const errorData = error.response.data;
+    const errorMessage = errorData?.detail || errorData?.error?.message || error.message;
+
+    // 401 - Invalid API Key
+    if (status === 401) {
+      return new VideoGenerationError(
+        'Invalid Fal.ai API key. Please check your credentials.',
+        VideoErrorCode.INVALID_API_KEY,
+        { retryable: false, statusCode: 401, provider: 'ltx', originalError: error }
+      );
+    }
+
+    // 422 - Invalid request / validation error
+    if (status === 422) {
+      return new VideoGenerationError(
+        `Invalid request: ${errorMessage}`,
+        VideoErrorCode.INVALID_REQUEST,
+        { retryable: false, statusCode: 422, provider: 'ltx', originalError: error }
+      );
+    }
+
+    // 429 - Rate limiting
+    if (status === 429) {
+      const retryAfter = error.response.headers?.['retry-after'];
+      const message = retryAfter
+        ? `Rate limit exceeded. Retry after ${retryAfter} seconds.`
+        : 'Rate limit exceeded. Please try again later.';
+
+      return new VideoGenerationError(
+        message,
+        VideoErrorCode.RATE_LIMIT_EXCEEDED,
+        { retryable: true, statusCode: 429, provider: 'ltx', originalError: error }
+      );
+    }
+
+    // 400 - Bad request
+    if (status === 400) {
+      if (errorMessage?.toLowerCase().includes('content') ||
+          errorMessage?.toLowerCase().includes('safety') ||
+          errorMessage?.toLowerCase().includes('nsfw')) {
+        return new VideoGenerationError(
+          `Content policy violation: ${errorMessage}`,
+          VideoErrorCode.CONTENT_POLICY_VIOLATION,
+          { retryable: false, statusCode: 400, provider: 'ltx', originalError: error }
+        );
+      }
+
+      return new VideoGenerationError(
+        `Invalid request: ${errorMessage}`,
+        VideoErrorCode.INVALID_REQUEST,
+        { retryable: false, statusCode: 400, provider: 'ltx', originalError: error }
+      );
+    }
+
+    // 404 - Job not found
+    if (status === 404) {
+      return new VideoGenerationError(
+        'Video job not found. It may have expired.',
+        VideoErrorCode.JOB_NOT_FOUND,
+        { retryable: false, statusCode: 404, provider: 'ltx', originalError: error }
+      );
+    }
+
+    // 500+ - Server errors (retryable)
+    if (status >= 500) {
+      return new VideoGenerationError(
+        `Fal.ai service error: ${errorMessage}`,
+        status === 503 ? VideoErrorCode.SERVICE_UNAVAILABLE : VideoErrorCode.INTERNAL_SERVER_ERROR,
+        { retryable: true, statusCode: status, provider: 'ltx', originalError: error }
+      );
+    }
+  }
+
+  // Network connection errors
+  if (error?.code === 'ENOTFOUND' || error?.code === 'ECONNREFUSED') {
+    return new VideoGenerationError(
+      'Network error connecting to Fal.ai. Please check your internet connection.',
+      VideoErrorCode.NETWORK_ERROR,
+      { retryable: true, provider: 'ltx', originalError: error }
+    );
+  }
+
+  // Timeout errors (including ETIMEDOUT)
+  if (error?.code === 'ETIMEDOUT' || error?.message?.includes('timeout') || error?.name === 'AbortError') {
+    return new VideoGenerationError(
+      'Request timed out. Please try again.',
+      VideoErrorCode.TIMEOUT,
+      { retryable: true, provider: 'ltx', originalError: error }
+    );
+  }
+
+  // Unknown error
+  return new VideoGenerationError(
+    `LTX video generation failed: ${error?.message || 'Unknown error'}`,
+    VideoErrorCode.UNKNOWN_ERROR,
+    { retryable: false, provider: 'ltx', originalError: error }
+  );
+}
+
+/**
  * Determine if an error should be retried based on retry count
  */
 export function shouldRetry(error: VideoGenerationError, retryCount: number, maxRetries: number = 3): boolean {
