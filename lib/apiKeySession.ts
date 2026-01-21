@@ -15,7 +15,7 @@ import crypto from 'crypto';
 
 interface ApiKeySession {
   apiKey: string;
-  provider: 'sora' | 'veo';
+  provider: 'sora' | 'veo' | 'ltx';
   projectId?: string; // For Veo only
   createdAt: number;
   expiresAt: number;
@@ -50,7 +50,7 @@ function generateSessionToken(): string {
  */
 export function createSession(
   apiKey: string,
-  provider: 'sora' | 'veo',
+  provider: 'sora' | 'veo' | 'ltx',
   projectId?: string
 ): string {
   const token = generateSessionToken();

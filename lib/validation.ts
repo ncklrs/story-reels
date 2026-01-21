@@ -6,7 +6,7 @@ import { z } from 'zod';
  */
 
 // Video provider validation
-export const videoProviderSchema = z.enum(['sora', 'veo']);
+export const videoProviderSchema = z.enum(['sora', 'veo', 'ltx']);
 
 // Scene validation schema
 export const sceneSchema = z.object({

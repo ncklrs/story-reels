@@ -196,7 +196,7 @@ export async function DELETE(request: NextRequest) {
  */
 export async function getApiKeyFromSession(
   request: NextRequest,
-  provider: 'sora' | 'veo'
+  provider: 'sora' | 'veo' | 'ltx'
 ): Promise<string | null> {
   try {
     const encryptedKey = request.cookies.get(`api_key_${provider}`)?.value;
