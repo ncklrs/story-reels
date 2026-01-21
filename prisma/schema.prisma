@@ -88,21 +88,28 @@ model VerificationToken {
 // ============================================
 
 model VideoJob {
-  id              String    @id @default(uuid())
-  userId          String?   // User who created the job (optional for guest users)
-  storyboardId    String
-  sceneId         String
-  provider        String    // 'sora' | 'veo'
-  status          String    // 'pending' | 'processing' | 'completed' | 'failed'
-  prompt          String    @db.Text
-  providerJobId   String?
-  videoUrl        String?   @db.Text
-  thumbnailUrl    String?   @db.Text
-  cost            Decimal?  @db.Decimal(10, 4)
-  errorMessage    String?   @db.Text
-  createdAt       DateTime  @default(now())
-  completedAt     DateTime?
-  metadata        Json?
+  id               String    @id @default(uuid())
+  userId           String?   // User who created the job (optional for guest users)
+  storyboardId     String
+  sceneId          String
+  provider         String    // 'sora' | 'veo' | 'ltx'
+  status           String    // 'pending' | 'processing' | 'completed' | 'failed'
+  prompt           String    @db.Text
+  providerJobId    String?
+  videoUrl         String?   @db.Text
+  thumbnailUrl     String?   @db.Text
+  cost             Decimal?  @db.Decimal(10, 4)
+  errorMessage     String?   @db.Text
+  createdAt        DateTime  @default(now())
+  completedAt      DateTime?
+  metadata         Json?
+  // Credit tracking fields
+  estimatedCredits Decimal?  @db.Decimal(10, 2)
+  actualCredits    Decimal?  @db.Decimal(10, 2)
+  costUSD          Decimal?  @db.Decimal(10, 4)
+  usedApiKey       Boolean   @default(false)
+  creditReserved   Boolean   @default(false)
+  creditConsumed   Boolean   @default(false)
 
   user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   storyboard Storyboard? @relation(fields: [storyboardId], references: [id], onDelete: Cascade)
