@@ -72,6 +72,7 @@ export function EmbeddedPage({
     ? {
         content: isFullscreen ? 'Exit Fullscreen' : 'Fullscreen',
         onAction: toggleFullscreen,
+        disabled: false,
       }
     : undefined;
 
