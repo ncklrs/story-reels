@@ -60,7 +60,7 @@ export class VideoGenerationError extends Error {
   public readonly code: VideoErrorCode;
   public readonly retryable: boolean;
   public readonly statusCode?: number;
-  public readonly provider?: 'sora' | 'veo';
+  public readonly provider?: 'sora' | 'veo' | 'ltx';
   public readonly originalError?: any;
 
   constructor(
@@ -69,7 +69,7 @@ export class VideoGenerationError extends Error {
     options: {
       retryable?: boolean;
       statusCode?: number;
-      provider?: 'sora' | 'veo';
+      provider?: 'sora' | 'veo' | 'ltx';
       originalError?: any;
     } = {}
   ) {
