@@ -24,11 +24,19 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  accounts      Account[]
-  sessions      Session[]
-  storyboards   Storyboard[]
-  apiKeys       UserApiKey[]
-  videoJobs     VideoJob[]
+  accounts             Account[]
+  sessions             Session[]
+  storyboards          Storyboard[]
+  apiKeys              UserApiKey[]
+  videoJobs            VideoJob[]
+  timelines            Timeline[]
+  editSessions         EditSession[]
+  regenerationRequests RegenerationRequest[]
+  exportJobs           ExportJob[]
+  shopifyStores        ShopifyStore[]
+  ugcCampaigns         UGCCampaign[]
+  subscription         Subscription?
+  creditBalance        CreditBalance?
 
   @@map("users")
 }
@@ -137,6 +145,7 @@ model Storyboard {
   user            User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
   videoJobs       VideoJob[]
   compiledVideos  CompiledVideo[]
+  timeline        Timeline?
 
   @@index([userId])
   @@index([createdAt])
@@ -161,4 +170,348 @@ model CompiledVideo {
   @@index([storyboardId])
   @@index([createdAt])
   @@map("compiled_videos")
+}
+
+// ============================================
+// Video Editor Models
+// ============================================
+
+model Timeline {
+  id             String   @id @default(uuid())
+  storyboardId   String   @unique
+  userId         String
+  clips          Json     @default("[]") // TimelineClip[] JSON
+  totalDuration  Int      @default(0) // milliseconds
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user                User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storyboard          Storyboard            @relation(fields: [storyboardId], references: [id], onDelete: Cascade)
+  editSession         EditSession?
+  regenerationRequests RegenerationRequest[]
+  exportJobs          ExportJob[]
+  productVideos       ProductVideo[]
+
+  @@index([userId])
+  @@index([updatedAt])
+  @@map("timelines")
+}
+
+model EditSession {
+  id                String   @id @default(uuid())
+  timelineId        String   @unique
+  userId            String
+  currentClipId     String?
+  playheadPosition  Float    @default(0)
+  zoomLevel         Float    @default(1.0)
+  lastSaved         DateTime @default(now())
+  unsavedChanges    Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeline Timeline @relation(fields: [timelineId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+  @@map("edit_sessions")
+}
+
+model RegenerationRequest {
+  id                String    @id @default(uuid())
+  originalClipId    String
+  newClipId         String?
+  userId            String
+  timelineId        String
+  modificationNotes String    @db.Text
+  estimatedCost     Float
+  actualCost        Float?
+  status            String    @default("pending") // 'pending' | 'processing' | 'completed' | 'failed'
+  providerJobId     String?
+  errorMessage      String?   @db.Text
+  createdAt         DateTime  @default(now())
+  completedAt       DateTime?
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeline Timeline @relation(fields: [timelineId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([timelineId])
+  @@index([status, createdAt])
+  @@index([originalClipId])
+  @@map("regeneration_requests")
+}
+
+model ExportJob {
+  id                String    @id @default(uuid())
+  timelineId        String
+  userId            String
+  format            String // 'mp4' | 'webm' | 'both'
+  quality           String // 'high' | 'medium' | 'low'
+  resolution        String // '1920x1080', etc.
+  status            String    @default("queued") // 'queued' | 'processing' | 'completed' | 'failed'
+  progress          Int       @default(0)
+  mp4Url            String?   @db.Text
+  webmUrl           String?   @db.Text
+  mp4Size           BigInt?
+  webmSize          BigInt?
+  estimatedDuration Int?
+  actualDuration    Int?
+  errorMessage      String?   @db.Text
+  createdAt         DateTime  @default(now())
+  startedAt         DateTime?
+  completedAt       DateTime?
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeline Timeline @relation(fields: [timelineId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([timelineId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@map("export_jobs")
+}
+
+// ============================================
+// Shopify Integration Models
+// ============================================
+
+model ShopifyStore {
+  id            String    @id @default(uuid())
+  userId        String
+  shopDomain    String    // e.g., myshop.myshopify.com
+  shopName      String
+  accessToken   String    @db.Text // Encrypted access token
+  tokenHash     String    // SHA-256 hash for verification
+  scopes        String    // Comma-separated list of granted scopes
+  isActive      Boolean   @default(true)
+  lastSyncedAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products  ShopifyProduct[]
+  campaigns UGCCampaign[]
+
+  @@unique([userId, shopDomain])
+  @@index([userId])
+  @@index([shopDomain])
+  @@map("shopify_stores")
+}
+
+model ShopifyProduct {
+  id             String   @id @default(uuid())
+  storeId        String
+  shopifyId      String   // Shopify's product ID
+  title          String
+  description    String?  @db.Text
+  vendor         String?
+  productType    String?
+  tags           String?  // Comma-separated tags
+  status         String   // 'active' | 'draft' | 'archived'
+  price          Decimal  @db.Decimal(10, 2)
+  compareAtPrice Decimal? @db.Decimal(10, 2)
+  currency       String   // e.g., 'USD'
+  inventoryCount Int?
+  images         Json     // Array of image URLs with metadata
+  videos         Json?    // Array of video URLs if available
+  handle         String   // URL-friendly identifier
+  metafields     Json?    // Custom metafields as JSON
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  store       ShopifyStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  campaigns   UGCCampaign[]
+  productVideos ProductVideo[]
+
+  @@unique([storeId, shopifyId])
+  @@index([storeId])
+  @@index([status])
+  @@index([title])
+  @@index([updatedAt]) // For product sync efficiency
+  @@index([storeId, status]) // Composite index for filtered queries
+  @@map("shopify_products")
+}
+
+// ============================================
+// UGC Campaign Models
+// ============================================
+
+model UGCCampaign {
+  id         String    @id @default(uuid())
+  userId     String
+  storeId    String
+  productId  String
+  name       String
+  style      String?   // Style/theme for the campaign
+  scenes     Json      // Array of scene configurations
+  overlays   Json?     @default("[]") // Array of text overlay configurations
+  audio      Json?     // Audio configuration
+  status     String    @default("draft") // 'draft' | 'generating' | 'ready' | 'rendered' | 'failed'
+  templateId String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store         ShopifyStore   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product       ShopifyProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  template      UGCTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  productVideos ProductVideo[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([storeId])
+  @@index([productId])
+  @@index([status])
+  @@index([templateId])
+  @@map("ugc_campaigns")
+}
+
+model UGCTemplate {
+  id              String   @id @default(uuid())
+  name            String
+  description     String?  @db.Text
+  category        String   // 'productShowcase' | 'unboxing' | 'comparison' | 'testimonial'
+  sceneTemplates  Json     // Array of scene template configurations
+  defaultStyle    String?
+  defaultDuration Int      @default(8) // Default duration in seconds
+  useCount        Int      @default(0)
+  isPublic        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  campaigns UGCCampaign[]
+
+  @@index([category])
+  @@index([isPublic])
+  @@index([useCount(sort: Desc)])
+  @@map("ugc_templates")
+}
+
+model ProductVideo {
+  id           String    @id @default(uuid())
+  campaignId   String
+  productId    String
+  timelineId   String?
+  style        String?
+  duration     Int?      // Duration in seconds
+  videoUrl     String?   @db.Text
+  thumbnailUrl String?   @db.Text
+  status       String    @default("pending") // 'pending' | 'processing' | 'completed' | 'failed'
+  scenes       Json      // Array of scene video URLs
+  composition  Json?     // Remotion composition configuration
+  exportFormat Json?     // Export format settings (aspectRatio, resolution)
+  createdAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  campaign UGCCampaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  product  ShopifyProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  timeline Timeline?      @relation(fields: [timelineId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId])
+  @@index([productId])
+  @@index([timelineId])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("product_videos")
+}
+
+// ============================================
+// Credit System Models
+// ============================================
+
+model Subscription {
+  id                   String    @id @default(uuid())
+  userId               String    @unique
+  tier                 String    // 'free' | 'starter' | 'pro' | 'enterprise'
+  status               String    // 'active' | 'canceled' | 'past_due' | 'trialing'
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  stripePriceId        String?
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([stripeCustomerId])
+  @@index([stripeSubscriptionId])
+  @@index([status])
+  @@map("subscriptions")
+}
+
+model CreditBalance {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  availableCredits    Decimal  @db.Decimal(10, 2) @default(0)
+  reservedCredits     Decimal  @db.Decimal(10, 2) @default(0)
+  lifetimeCreditsUsed Decimal  @db.Decimal(10, 2) @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions CreditTransaction[]
+
+  @@map("credit_balances")
+}
+
+model CreditTransaction {
+  id               String    @id @default(uuid())
+  userId           String
+  creditBalanceId  String
+  amount           Decimal   @db.Decimal(10, 2) // Positive for credit, negative for debit
+  type             String    // 'subscription_grant' | 'payg_purchase' | 'reservation' | 'consumption' | 'release' | 'refund' | 'admin_adjustment'
+  status           String    // 'pending' | 'completed' | 'failed' | 'reversed'
+  balanceAfter     Decimal   @db.Decimal(10, 2)
+  videoJobId       String?   // Reference to video job if applicable
+  stripePaymentId  String?   // Stripe payment intent ID if purchase
+  reason           String?   @db.Text
+  expiresAt        DateTime? // For credits that expire
+  createdAt        DateTime  @default(now())
+
+  creditBalance CreditBalance @relation(fields: [creditBalanceId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([creditBalanceId])
+  @@index([videoJobId])
+  @@index([type])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("credit_transactions")
+}
+
+model PaymentTransaction {
+  id                    String    @id @default(uuid())
+  userId                String
+  amount                Decimal   @db.Decimal(10, 2) // Amount in USD
+  credits               Decimal   @db.Decimal(10, 2) // Credits purchased
+  type                  String    // 'credit_purchase' | 'subscription_payment' | 'refund'
+  status                String    // 'pending' | 'completed' | 'failed' | 'refunded'
+  stripePaymentIntentId String?   @unique
+  stripeInvoiceId       String?
+  metadata              Json?
+  createdAt             DateTime  @default(now())
+  completedAt           DateTime?
+
+  @@index([userId])
+  @@index([stripePaymentIntentId])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("payment_transactions")
+}
+
+model StripeWebhookEvent {
+  id            String   @id @default(uuid())
+  stripeEventId String   @unique
+  type          String   // Stripe event type e.g., 'checkout.session.completed'
+  data          Json     // Full event data
+  processed     Boolean  @default(false)
+  processedAt   DateTime?
+  error         String?  @db.Text
+  createdAt     DateTime @default(now())
+
+  @@index([stripeEventId])
+  @@index([type])
+  @@index([processed])
+  @@index([createdAt])
+  @@map("stripe_webhook_events")
 }
